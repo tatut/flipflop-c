@@ -1847,17 +1847,20 @@ static inline u8 cubecheck(bingocube *cube, int x, int y, int z, int dx, int dy,
 
 void markcube(bingocube *cube, u16 n) {
   u8 found = 0;
-  for (int i = 0; i < 125; i++) {
-    if (cube->n[i] == n) {
-      printf("i=%d => x: %d, y: %d, z: %d\n", i, i%5, i/5, i/25);
-      u64 idx = IDX(i % 5, i / 5, i / 25);
-      if (idx < 64) {
-        cube->marked[0] |= (u64)1<<idx;
-      } else {
-        cube->marked[1] |= (u64)1<<(idx-64);
+  for (int x = 0; x < 5; x++) {
+    for (int y = 0; y < 5; y++) {
+      for (int z = 0; z < 5; z++) {
+        u64 idx = IDX(x, y, z);
+        if(cube->n[idx] == n) {
+          if (idx < 64) {
+            cube->marked[0] |= (u64)1<<idx;
+          } else {
+            cube->marked[1] |= (u64)1<<(idx-64);
+          }
+          found = true;
+          break;
+        }
       }
-      found = true;
-      break;
     }
   }
   if (!found || popcount(cube->marked[0]) + popcount(cube->marked[1]) < 5)
@@ -1960,7 +1963,7 @@ void puzzle12(str lines) {
 
 
   // Part 1
-  u8 part1 = 0, part2 = 0;
+  u8 part1 = 1, part2 = 0;
   for (int i = 0; i < arrlen(numbers); i++) {
     if(part1 && part2) break;
     u16 n = numbers[i];
