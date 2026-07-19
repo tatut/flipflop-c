@@ -1761,6 +1761,252 @@ void puzzle11(str lines) {
   }
   printf("Part1: %d\n", total_biomass);
 }
+#undef IDX
+
+/* Puzzle 12: Bingo Bango Bongo */
+
+typedef struct bingocard {
+  u16 n[5 * 5];
+  u64 marked; // which are marked index to bit
+  u16 bingos; // how many bingos
+} bingocard;
+
+typedef struct bingocube {
+  u16 n[5 * 5 * 5];
+  u64 marked[2]; // 128 bits for marked
+  u16 bingos;
+} bingocube;
+
+u8 popcount(u64 n) {
+  u8 count = 0;
+  while (n) {
+    n &= (n - 1);
+    count++;
+  }
+  return count;
+}
+
+#define MARKED(card, r, c) ((card)->marked & ((u8)1 << ((r) * 5 + (c))))
+
+// mark number, returns number of bingos
+void mark(bingocard *card, u16 n) {
+  u8 found = 0;
+  for (int i = 0; i < 25; i++) {
+    if (card->n[i] == n) {
+      card->marked |= (u8)1 << i;
+      found = 1;
+      break;
+    }
+  }
+  // don't bother checking bingos if we didn't have this number, or less than 5 marked
+  if (!found || popcount(card->marked) < 5)
+    return;
+
+  // check rows/cols
+  int bingos = 0;
+  u8 bingo_tl = 1; // topleft to bottom right
+  u8 bingo_bl = 1; // bottom left to top right
+  for (int r = 0; r < 5; r++) {
+    u8 bingo_r = 1;
+    u8 bingo_c = 1;
+    if (!MARKED(card, r, 4 - r)) bingo_bl = 0;
+    if (!MARKED(card, r, r)) bingo_tl = 0;
+    for (int c = 0; c < 5; c++) {
+      if (!MARKED(card, r, c)) bingo_r = 0;
+      if (!MARKED(card, c, r)) bingo_c = 0;
+      if(!bingo_r && !bingo_c) break;
+    }
+    if (bingo_r)
+      printf("bingo row %d\n", r);
+    if (bingo_c)
+      printf("bingo col %d\n", r);
+    bingos += bingo_r + bingo_c;
+  }
+  bingos += bingo_tl + bingo_bl;
+  card->bingos = bingos;
+  printf(" => bingos: %d\n", bingos);
+}
+
+#define IDX(x, y, z) ((z) * 25 + (y) * 5 + (x))
+#define CUBE_MARKED(c, x, y, z)                                                \
+  (IDX((x), (y), (z)) < 64                                                     \
+       ? ((c)->marked[0] & (u64)1 << IDX((x), (y), (z)))                       \
+       : ((c)->marked[1] & (u64)1 << (IDX((x), (y), (z)) - 64)))
+
+static inline u8 cubecheck(bingocube *cube, int x, int y, int z, int dx, int dy,
+                           int dz) {
+  for (int i = 0; i < 5; i++) {
+    if (!CUBE_MARKED(cube, x, y, z))
+      return 0;
+    x += dx;
+    y += dy;
+    z += dz;
+  }
+  return 1;
+}
+
+void markcube(bingocube *cube, u16 n) {
+  u8 found = 0;
+  for (int i = 0; i < 125; i++) {
+    if (cube->n[i] == n) {
+      printf("i=%d => x: %d, y: %d, z: %d\n", i, i%5, i/5, i/25);
+      u64 idx = IDX(i % 5, i / 5, i / 25);
+      if (idx < 64) {
+        cube->marked[0] |= (u64)1<<idx;
+      } else {
+        cube->marked[1] |= (u64)1<<(idx-64);
+      }
+      found = true;
+      break;
+    }
+  }
+  if (!found || popcount(cube->marked[0]) + popcount(cube->marked[1]) < 5)
+    return;
+  // take two axis (x,y,z) test all positions if the 3rd one is
+  // 6 sides can all have the traditional bingos
+  // all "cards" in z-layers or x-layers or y-layers can also have
+  // plus 4 3d diagonals
+
+  // or take any position where 1 or the coordinates is zero, and try
+  // different deltas
+  int bingos = 0;
+  for (int x = 0; x < 5; x++) {
+    for (int y = 0; y < 5; y++) {
+      for (int z = 0; z < 5; z++) {
+        if (x == 0) {
+          // try left
+          bingos += cubecheck(cube, x, y, z, 1, 0, 0);
+        }
+        if (y == 0) {
+          // try down
+          bingos += cubecheck(cube, x, y, z, 0, 1, 0);
+        }
+        if (z == 0) {
+          // try deeper
+          bingos += cubecheck(cube, x, y, z, 0, 0, 1);
+        }
+        if (x == 0 && y == 0) {
+          // try simple diagonal top left -> bottom right
+          bingos += cubecheck(cube, x, y, z, 1, 1, 0);
+        }
+        if (x == 4 && y == 0) {
+          // try simple diagonal top right -> bottom left
+          bingos += cubecheck(cube, x, y, z, -1, 1, 0);
+        }
+        if (y == 0 && z == 0) {
+          // try simple diagonal
+          bingos += cubecheck(cube, x, y, z, 0, 1, 1);
+        }
+        if (y == 4 && z == 0) {
+          bingos += cubecheck(cube, x, y, z, 0, -1, 1);
+        }
+        if (x == 0 && z == 0) {
+          bingos += cubecheck(cube, x,y,z, 1, 0, 1);
+        }
+        if (x == 4 && z == 0) {
+          bingos += cubecheck(cube,x,y,z,-1,0,1);
+        }
+      }
+    }
+  }
+  // try 3d diagonals
+  bingos += cubecheck(cube, 0, 0, 0, 1, 1, 1);
+  bingos += cubecheck(cube, 4, 0, 0, -4, 1, 1);
+  bingos += cubecheck(cube, 0, 4, 0, 1, -1, 1);
+  bingos += cubecheck(cube, 4, 4, 0, -1, -1, 1);
+
+  cube->bingos = bingos;
+}
+
+void puzzle12(str lines) {
+
+  u16 *numbers = NULL; // numbers that are called
+  bingocard *cards = NULL;
+  bingocube *cubes = NULL;
+
+  str line;
+  bool nums = true;
+  while (str_each_line(&lines, &line)) {
+    if (!line.len) {
+      nums = false;
+      continue;
+    }
+    if (nums) {
+      while (line.len) {
+        long n = str_to_long_rest(line, &line);
+        arrput(numbers, (u16)n);
+        line = str_ltrim(line);
+      }
+    } else {
+      bingocard c = {0};
+      for (int i = 0; i < 25; i++) {
+        long n = str_to_long_rest(line, &line);
+        c.n[i] = (u16)n;
+        line = str_ltrim(line);
+      }
+      arrput(cards, c);
+    }
+  }
+  // convert cards to cubes as well 5 cards combine to 1 cube,
+  // where each card is one Z layer
+  for (int i = 0; i < arrlen(cards) / 5; i++) {
+    bingocube c = {0};
+    for (int z = 0; z < 5; z++) {
+      bingocard card = cards[i * 5 + z];
+      memcpy(&c.n[z * 25], card.n, sizeof(u16) * 25);
+    }
+    arrput(cubes, c);
+  }
+
+
+  // Part 1
+  u8 part1 = 0, part2 = 0;
+  for (int i = 0; i < arrlen(numbers); i++) {
+    if(part1 && part2) break;
+    u16 n = numbers[i];
+    printf("calling %d\n", n);
+    if (!part1) {
+      u8 has_bingo = 0;
+      for (int c = 0; c < arrlen(cards); c++) {
+        mark(&cards[c], n);
+        if(cards[c].bingos) has_bingo = true;
+      }
+      if (has_bingo) {
+        // some cards have bingos, check sum
+        int b = 0;
+        for (int c = 0; c < arrlen(cards); c++) {
+          if(cards[c].bingos) printf("Card %d has %d bingos\n", c, cards[c].bingos);
+          b += cards[c].bingos;
+        }
+        if (b >= 5) {
+          printf("Part1: %d\n", n);
+          part1 = 1;
+        }
+      }
+    }
+    if (!part2) {
+      u8 has_bango = 0;
+      for (int c = 0; c < arrlen(cubes); c++) {
+        markcube(&cubes[c], n);
+        if (cubes[c].bingos)
+          has_bango = true;
+      }
+      if (has_bango) {
+        int b = 0;
+        for (int c = 0; c < arrlen(cubes); c++) {
+          if(cubes[c].bingos) printf("Cube %d has %d bingos\n", c, cubes[c].bingos);
+          b += cubes[c].bingos;
+        }
+        if (b >= 5) {
+          printf("Part2: %d\n", n);
+          part2 = 1;
+        }
+
+      }
+    }
+  }
+}
+
 
 
 /* -------------------- */
@@ -1791,6 +2037,7 @@ int main(int argc, char **argv) {
   PUZZLE(9);
   PUZZLE(10);
   PUZZLE(11);
+  PUZZLE(12);
   end = clock();
   printf("\n====\nRan %d puzzle(s) in %ldms\n", puzzles, (end-start)*1000/CLOCKS_PER_SEC);
 }
